@@ -1,4 +1,3 @@
-"""Load the bundled, pre-geocoded fuel-station CSV into the database."""
 import csv
 
 from django.conf import settings
@@ -20,14 +19,13 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         path = options["path"]
         try:
-            fh = open(path, newline="", encoding="utf-8")
+            handle = open(path, newline="", encoding="utf-8")
         except OSError as exc:
             raise CommandError(f"Cannot open {path}: {exc}")
 
-        with fh:
-            reader = csv.DictReader(fh)
+        with handle:
             stations = []
-            for row in reader:
+            for row in csv.DictReader(handle):
                 try:
                     stations.append(FuelStation(
                         opis_id=row["opis_id"],

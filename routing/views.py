@@ -8,7 +8,6 @@ from routing.services.planner import PlannerError, plan_route, result_to_dict
 
 
 def _get_params(request):
-    """Pull start/finish from query string or JSON/form body."""
     start = request.query_params.get("start") or request.data.get("start")
     finish = (request.query_params.get("finish")
               or request.query_params.get("end")
@@ -18,13 +17,6 @@ def _get_params(request):
 
 
 class RoutePlanView(APIView):
-    """Plan a fuel-optimal route between two US locations.
-
-    Accepts ``start`` and ``finish`` (place names or ``"lat,lon"``) via query
-    string (GET) or JSON body (POST).  Returns the route geometry, the optimal
-    fuel stops, and the total fuel cost.
-    """
-
     def get(self, request):
         return self._handle(request)
 
@@ -36,13 +28,11 @@ class RoutePlanView(APIView):
         try:
             result = plan_route(start, finish)
         except PlannerError as exc:
-            return Response({"error": str(exc)},
-                            status=status.HTTP_400_BAD_REQUEST)
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
         return Response(result_to_dict(result))
 
 
 def route_map(request):
-    """Return an interactive HTML map for a start/finish pair."""
     start = request.GET.get("start")
     finish = request.GET.get("finish") or request.GET.get("end")
     try:
@@ -53,7 +43,6 @@ def route_map(request):
 
 
 def index(request):
-    """Minimal landing page documenting the API."""
     html = """<!doctype html><html><head><meta charset="utf-8">
 <title>Fuel-Optimal Route API</title>
 <style>body{font-family:system-ui,sans-serif;max-width:760px;margin:40px auto;

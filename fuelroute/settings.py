@@ -1,4 +1,3 @@
-"""Django settings for the fuel-route assessment project."""
 import os
 from pathlib import Path
 
@@ -60,25 +59,16 @@ REST_FRAMEWORK = {
     ],
 }
 
-# ---------------------------------------------------------------------------
-# Domain configuration for the routing app (overridable via env vars).
-# ---------------------------------------------------------------------------
-# Free, key-less public services.
 OSRM_BASE_URL = os.environ.get("OSRM_BASE_URL", "https://router.project-osrm.org")
 NOMINATIM_BASE_URL = os.environ.get(
     "NOMINATIM_BASE_URL", "https://nominatim.openstreetmap.org"
 )
-HTTP_USER_AGENT = os.environ.get(
-    "HTTP_USER_AGENT", "FuelRouteAssessment/1.0"
-)
+HTTP_USER_AGENT = os.environ.get("HTTP_USER_AGENT", "FuelRouteAssessment/1.0")
 
-# Vehicle / trip assumptions from the assignment.
 VEHICLE_MAX_RANGE_MILES = float(os.environ.get("VEHICLE_MAX_RANGE_MILES", "500"))
 VEHICLE_MILES_PER_GALLON = float(os.environ.get("VEHICLE_MILES_PER_GALLON", "10"))
-# How far off the route (miles) a station may sit to be considered "on the way".
 ROUTE_BUFFER_MILES = float(os.environ.get("ROUTE_BUFFER_MILES", "5"))
 
-# Path to the bundled, pre-geocoded station dataset used by `import_stations`.
 GEOCODED_STATIONS_CSV = os.environ.get(
     "GEOCODED_STATIONS_CSV", str(BASE_DIR / "data" / "fuel_stations_geocoded.csv")
 )

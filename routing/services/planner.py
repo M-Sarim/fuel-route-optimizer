@@ -1,8 +1,4 @@
-"""Orchestrates a full request: geocode -> route -> match stations -> optimise."""
-from __future__ import annotations
-
 from dataclasses import dataclass
-from typing import List, Tuple
 
 from django.conf import settings
 
@@ -12,7 +8,7 @@ from routing.services.route_match import stations_near_route
 
 
 class PlannerError(Exception):
-    """User-facing error (bad input, no route, out of country, ...)."""
+    pass
 
 
 @dataclass
@@ -21,34 +17,35 @@ class RouteResult:
     finish: dict
     distance_miles: float
     duration_hours: float
-    points: List[Tuple[float, float]]
+    points: list
     plan: FuelPlan
 
 
-def plan_route(start_text: str, finish_text: str) -> RouteResult:
+def plan_route(start_text, finish_text):
     if not start_text or not finish_text:
         raise PlannerError("Both 'start' and 'finish' locations are required.")
 
     try:
-        s_lat, s_lon, s_label = clients.geocode(start_text)
-        f_lat, f_lon, f_label = clients.geocode(finish_text)
+        start_lat, start_lon, start_label = clients.geocode(start_text)
+        finish_lat, finish_lon, finish_label = clients.geocode(finish_text)
     except clients.ExternalServiceError as exc:
         raise PlannerError(str(exc))
 
-    for (lat, lon), what in (((s_lat, s_lon), "start"), ((f_lat, f_lon), "finish")):
+    endpoints = (((start_lat, start_lon), "start"), ((finish_lat, finish_lon), "finish"))
+    for (lat, lon), label in endpoints:
         if not clients.in_usa(lat, lon):
             raise PlannerError(
-                f"The {what} location appears to be outside the continental USA."
+                f"The {label} location appears to be outside the continental USA."
             )
 
     try:
-        r = clients.route((s_lat, s_lon), (f_lat, f_lon))
+        driving = clients.route((start_lat, start_lon), (finish_lat, finish_lon))
     except clients.ExternalServiceError as exc:
         raise PlannerError(str(exc))
 
-    points = r["points"]
+    points = driving["points"]
+    total_miles = driving["distance_miles"]
     cum = geometry.cumulative_miles(points)
-    total_miles = r["distance_miles"]
 
     candidates = stations_near_route(points, cum)
     plan = plan_fuel_stops(
@@ -59,44 +56,42 @@ def plan_route(start_text: str, finish_text: str) -> RouteResult:
     )
 
     return RouteResult(
-        start={"query": start_text, "label": s_label, "lat": s_lat, "lon": s_lon},
-        finish={"query": finish_text, "label": f_label, "lat": f_lat, "lon": f_lon},
+        start={"query": start_text, "label": start_label, "lat": start_lat, "lon": start_lon},
+        finish={"query": finish_text, "label": finish_label, "lat": finish_lat, "lon": finish_lon},
         distance_miles=total_miles,
-        duration_hours=r["duration_s"] / 3600.0,
+        duration_hours=driving["duration_s"] / 3600.0,
         points=points,
         plan=plan,
     )
 
 
-def result_to_dict(res: RouteResult) -> dict:
-    """Serialise a RouteResult into the JSON API payload."""
+def result_to_dict(result):
     stops = []
-    for s in res.plan.stops:
-        st = s.candidate.station
+    for stop in result.plan.stops:
+        station = stop.candidate.station
         stops.append({
-            "name": getattr(st, "name", None),
-            "address": getattr(st, "address", None),
-            "city": getattr(st, "city", None),
-            "state": getattr(st, "state", None),
-            "price_per_gallon": round(s.candidate.price, 4),
-            "lat": getattr(st, "lat", None),
-            "lon": getattr(st, "lon", None),
-            "distance_from_start_miles": round(s.candidate.along_miles, 1),
-            "detour_from_route_miles": round(s.candidate.detour_miles, 2),
-            "gallons_purchased": round(s.gallons, 2),
-            "cost_usd": round(s.cost, 2),
+            "name": getattr(station, "name", None),
+            "address": getattr(station, "address", None),
+            "city": getattr(station, "city", None),
+            "state": getattr(station, "state", None),
+            "price_per_gallon": round(stop.candidate.price, 4),
+            "lat": getattr(station, "lat", None),
+            "lon": getattr(station, "lon", None),
+            "distance_from_start_miles": round(stop.candidate.along_miles, 1),
+            "detour_from_route_miles": round(stop.candidate.detour_miles, 2),
+            "gallons_purchased": round(stop.gallons, 2),
+            "cost_usd": round(stop.cost, 2),
         })
 
     return {
-        "start": res.start,
-        "finish": res.finish,
+        "start": result.start,
+        "finish": result.finish,
         "route": {
-            "total_distance_miles": round(res.distance_miles, 1),
-            "estimated_drive_time_hours": round(res.duration_hours, 2),
-            # GeoJSON LineString ([lon, lat]) — ready to drop on any map.
+            "total_distance_miles": round(result.distance_miles, 1),
+            "estimated_drive_time_hours": round(result.duration_hours, 2),
             "geojson": {
                 "type": "LineString",
-                "coordinates": [[lon, lat] for lat, lon in res.points],
+                "coordinates": [[lon, lat] for lat, lon in result.points],
             },
         },
         "vehicle": {
@@ -104,14 +99,14 @@ def result_to_dict(res: RouteResult) -> dict:
             "miles_per_gallon": settings.VEHICLE_MILES_PER_GALLON,
         },
         "fuel_plan": {
-            "feasible": res.plan.feasible,
-            "message": res.plan.message,
+            "feasible": result.plan.feasible,
+            "message": result.plan.message,
             "number_of_stops": len(stops),
-            "total_gallons": round(res.plan.total_gallons, 2),
-            "total_fuel_cost_usd": round(res.plan.total_cost, 2),
+            "total_gallons": round(result.plan.total_gallons, 2),
+            "total_fuel_cost_usd": round(result.plan.total_cost, 2),
             "stops": stops,
         },
         "map_url": (
-            f"/api/route/map/?start={res.start['query']}&finish={res.finish['query']}"
+            f"/api/route/map/?start={result.start['query']}&finish={result.finish['query']}"
         ),
     }
